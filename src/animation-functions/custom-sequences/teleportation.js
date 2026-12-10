@@ -63,56 +63,76 @@ export async function teleportation(handler, animationData) {
     borderSeq.play()
 
     let pos;
-    
-    if (game.Levels3DPreview?._active) { 
-        const circle3d = data.options.range ? new game.Levels3DPreview.CONFIG.entityClass.RangeRingEffect(sourceToken, data.options.range, game.user.color) : null;
-        const templateData = { t: "circle", user: game.user.id, distance: 5, x: 0, y: 0, fillColor: "#ffffff", width: 1, texture: "", direction: 0,}
-        getPositionFrom3D();
-        function getPositionFrom3D() { 
-            game.Levels3DPreview.CONFIG.entityClass.Template3D.drawPreview(new MeasuredTemplateDocument(templateData), false).then((response) => {
-                if(!response) return getPositionFrom3D();
-                pos = {
-                    x: response.x,
-                    y: response.y,
-                    elevation: parseFloat(response.flags.levels.elevation),
-                }
-    
-                if (canvas.grid.measurePath([sourceToken.center, pos], { gridSpaces: true }).distance <= data.options.range) {
-                    if (data.options.checkCollision && testCollision(pos)) {
-                        ui.notifications.error(game.i18n.localize("autoanimations.ui.notify.pathBlocked"))
-                        return getPositionFrom3D();
-                    } else {
-                        circle3d?.remove();
-                        deleteTemplatesAndMove();
-                    }
-                } else {
-                    ui.notifications.error(game.i18n.format("autoanimations.settings.teleport"))
-                    return getPositionFrom3D();
-                }
-            });
+
+    const isValidPick = (pos) => {
+        const origin = Number.isFinite(pos.elevation) ? { ...sourceToken.center, elevation: sourceToken.document.elevation } : sourceToken.center;
+        if (!(canvas.grid.measurePath([origin, pos], { gridSpaces: true }).distance <= data.options.range)) {
+            ui.notifications.error(game.i18n.format("autoanimations.settings.teleport"))
+            return false;
         }
+        if (data.options.checkCollision && testCollision(pos)) {
+            ui.notifications.error(game.i18n.localize("autoanimations.ui.notify.pathBlocked"))
+            return false;
+        }
+        return true;
+    };
+
+    if (game.Levels3DPreview?._active) {
+        const circle3d = data.options.range ? new game.Levels3DPreview.CONFIG.entityClass.RangeRingEffect(sourceToken, data.options.range, game.user.color) : null;
+        const tokenDoc = sourceToken.document;
+        const regionData = {
+            name: "teleportation",
+            shapes: [{ type: "circle", x: 0, y: 0, radius: sourceToken.w / 2 }],
+            color: game.user.color.css,
+            levels: [tokenDoc.level ?? canvas.level?.id],
+            elevation: { bottom: tokenDoc.elevation, top: tokenDoc.elevation + canvas.grid.distance },
+        };
+        const toPick = (document) => {
+            const { x, y } = document.shapes.at(-1);
+            const { bottom, top } = document.elevation;
+            return { x, y, elevation: Math.round(((bottom + top) / 2) * 100) / 100 };
+        };
+        const landing = (point) => tokenDoc.getCenterPoint(tokenDoc.getSnappedPosition({ x: point.x - sourceToken.w / 2, y: point.y - sourceToken.h / 2 }));
+        let region;
+        try {
+            region = await canvas.regions.placeRegion(regionData, {
+                create: false,
+                allowRotation: false,
+                onMove: ({ shape, position }) => {
+                    shape.move(landing(position));
+                    return false;
+                },
+                preConfirm: ({ document }) => isValidPick(toPick(document)),
+            });
+        } finally {
+            circle3d?.remove();
+            if (!region?.shapes?.length) Sequencer.EffectManager.endEffects({ name: "teleportation" })
+        }
+        if (!region?.shapes?.length) return;
+        pos = toPick(region);
+        deleteTemplatesAndMove();
+        return;
     }
-        
 
     const onPick = (event) => {
         if (event.data.button !== 0) { return }
         pos = event.data.getLocalPosition(canvas.app.stage);
-
-        if (canvas.grid.measurePath([sourceToken.center, pos], { gridSpaces: true }).distance <= data.options.range) {
-            if (data.options.checkCollision && testCollision(pos)) {
-                ui.notifications.error(game.i18n.localize("autoanimations.ui.notify.pathBlocked"))
-            } else {
-                deleteTemplatesAndMove();
-                canvas.app.stage.removeListener('pointerdown', onPick);
-            }
-        } else {
-            ui.notifications.error(game.i18n.format("autoanimations.settings.teleport"))
-        }
+        if (!isValidPick(pos)) return;
+        deleteTemplatesAndMove();
+        canvas.app.stage.removeListener('pointerdown', onPick);
     };
     canvas.app.stage.addListener('pointerdown', onPick);
 
     function testCollision(pos) {
+        const token3d = game.Levels3DPreview?._active && game.Levels3DPreview.object3dSight && game.Levels3DPreview.tokens[sourceToken.id];
+        if (token3d) {
+            return !!game.Levels3DPreview.interactionManager.computeSightCollision({ ...sourceToken.center, z: token3d.baseLosHeight }, { x: pos.x, y: pos.y, z: pos.elevation + token3d.tokenHeight }, "move");
+        }
         let pointerCenter = canvas.grid.getCenterPoint({x: pos.x, y: pos.y});
+        if (Number.isFinite(pos.elevation)) {
+            const centerOffset = sourceToken.document.getMovementOrigin(sourceToken.document._source).elevation - sourceToken.document.elevation;
+            pointerCenter = { ...pointerCenter, elevation: pos.elevation + centerOffset };
+        }
         return sourceToken.checkCollision(pointerCenter)
     }
 
@@ -244,7 +264,7 @@ export async function teleportation(handler, animationData) {
             // Teleport Token
             if (!data.options.teleport) return;
             setTimeout(() => {
-                sourceToken.document.move([{ x: gridPos.x, y: gridPos.y, action: data.options.moveAction ?? "displace" }], { animate: false, constrainOptions: { ignoreWalls: true, ignoreCost: true, ignoreTokens: true } });
+                sourceToken.document.move([{ x: gridPos.x, y: gridPos.y, ...(Number.isFinite(pos.elevation) && { elevation: pos.elevation }), action: data.options.moveAction ?? "displace" }], { animate: false, constrainOptions: { ignoreWalls: true, ignoreCost: true, ignoreTokens: true } });
             }, data.options.delayMove ?? 0);
         });
 
