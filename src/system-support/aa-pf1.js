@@ -2,58 +2,76 @@ import { trafficCop } from "../router/traffic-cop.js"
 import AAHandler from "../system-handlers/workflow-data.js";
 import { getRequiredData } from "./getRequiredData.js";
 
+function getWeaponGroups(weaponGroups) {
+    if (!weaponGroups) {
+        return [];
+    }
+    if (Array.isArray(weaponGroups.names)) {
+        return weaponGroups.names.filter(Boolean);
+    }
+    if (weaponGroups instanceof Set) {
+        return [...weaponGroups].map((key) => pf1.config.weaponGroups?.[key] ?? key).filter(Boolean);
+    }
+    return [
+        ...(weaponGroups.value || []).map((key) => pf1.config.weaponGroups?.[key]),
+        ...(weaponGroups.custom || []),
+    ].filter(Boolean);
+}
+
 export function systemHooks() {
     Hooks.on("createChatMessage", async (msg) => {
         if (msg.author?.id !== game.user.id) {
-            return
-        };
+            return;
+        }
 
-        // is this good or necessary?
         if (msg.speaker?.scene !== game.scenes.current?.id) {
             return;
         }
 
+        const attacks = msg.system?.rolls?.attacks ?? msg.flags.pf1?.metadata?.rolls?.attacks;
+        const itemId = (typeof msg.system?.item === "string" ? msg.system.item : msg.system?.item?.id)
+            ?? msg.flags.pf1?.metadata?.item;
+        const targets = msg.targets?.length
+            ? msg.targets
+            : (msg.flags.pf1?.metadata?.targets?.map((uuid) => fromUuidSync(uuid)?.object).filter(Boolean) ?? []);
+        const templateRef = [...(msg.system?.templates ?? [])][0]
+            ?? msg.system?.template
+            ?? msg.flags.pf1?.metadata?.template;
+        const templateData = templateRef?.includes?.(".") ? fromUuidSync(templateRef) : undefined;
+        const templateDataId = templateRef && !templateRef.includes?.(".") ? templateRef : undefined;
+
         const data = {
             actor: msg.itemSource?.actor,
             actorId: msg.speaker?.actor,
-            ammoId: msg.flags.pf1?.metadata?.rolls?.attacks?.map((attack) => attack.ammo?.id)[0],
-            itemId: msg.flags.pf1?.metadata?.item,
+            ammoId: attacks?.map((attack) => attack.ammo?.id).find(Boolean),
+            itemId,
             item: msg.itemSource,
-            targets: (msg.flags.pf1?.metadata?.targets?.map(uuid => fromUuidSync(uuid)) ?? []).map(x => x.object),
-            templateDataId: msg.flags.pf1?.metadata?.template,
+            targets,
+            templateData,
+            templateDataId,
+            token: canvas.tokens.get(msg.speaker?.token),
             tokenId: msg.speaker?.token,
             workflow: msg,
         };
-        let compiledData = await getRequiredData(data);
+        const compiledData = await getRequiredData(data);
 
-        // todo add ammo - looks like it might need to parsed out of the html content
         const item = compiledData.item;
         if (!item) {
             return;
         }
 
-        // set up override for "action name"
-        //  This is for cases like "Staff of Fire" that can cast "Fireball", "Burning Hands", "Wall of Fire"
-        //  We want to use those specific action names because we don't want to cast "Fireball" but see a "Staff" thwack everyone 
-        //     ...as funny as that would be 😛
-        const actionId = msg.flags.pf1?.metadata?.action;
-        if (item && actionId) {
-            const actionName = item.actions?.get(actionId)?.name ?? '';
-            if (actionName) {
-                compiledData.overrideNames.push(actionName);
-            }
+        const actionId = (typeof msg.system?.action === "string" ? msg.system.action : msg.system?.action?.id)
+            ?? msg.flags.pf1?.metadata?.action;
+        const actionName = msg.actionSource?.name
+            ?? msg.system?.action?.name
+            ?? (actionId ? item.actions?.get(actionId)?.name : "");
+        if (actionName) {
+            compiledData.overrideNames.push(actionName);
         }
 
-        if (item instanceof pf1.documents.item.ItemWeaponPF || item instanceof pf1.documents.item.ItemAttackPF) {
-            // add weapon base types (i.e. if item "Fancy Magic Stick" is a base type "Quarterstaff" then we can fall back to quarterstaff)
+        if (item.type === "weapon" || item.type === "attack") {
             compiledData.extraNames.push(...(item.system.baseTypes || []));
-
-            // fall back to weapon groups after base weapon name 
-            const groupsOnItem = [
-                ...(item.system.weaponGroups?.value || []).map((key) => pf1.config.weaponGroups[key]),
-                ...(item.system.weaponGroups?.custom || []),
-            ].filter((x) => !!x);
-            compiledData.extraNames.push(...groupsOnItem);
+            compiledData.extraNames.push(...getWeaponGroups(item.system.weaponGroups));
         }
 
         runPF1(compiledData);

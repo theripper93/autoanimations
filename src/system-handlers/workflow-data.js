@@ -155,7 +155,7 @@ export default class AAHandler {
     getDistance(target) {
         if (this.systemId === "pf1") {
             // This code was provided by David (AKA Claudekennilol) specific for PF1
-            const scene = game.scenes.active;
+            const scene = canvas.scene ?? game.scenes.active;
             const gridSize = scene.grid.size;
 
             const left = (token) => token.x;
@@ -187,7 +187,7 @@ export default class AAHandler {
                 y2 += (target.document.height - 1) * gridSize;
             }
 
-            const distance = canvas.grid.grid.measurePath([{ x: x1, y: y1 }, { x: x2, y: y2 }], { gridSpaces: true })[0];
+            const distance = canvas.grid.measurePath([{ x: x1, y: y1 }, { x: x2, y: y2 }], { gridSpaces: true }).distance;
             return distance / canvas.dimensions.distance;
         } else {
             // This code was written by TPosney for Midi-QOL. It is adapated here for A-A

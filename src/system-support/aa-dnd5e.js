@@ -12,29 +12,35 @@ export function systemHooks() {
     if (foundry.utils.isNewerVersion(game.system.version, 6.0)) {
 
         Hooks.on("dnd5e.rollAttackV2", async (rolls, data) => {
-            const roll = rolls[0];
+            const roll = rolls?.[0];
+            const activity = data?.subject;
+            if (!roll || !activity) return;
             const hit = roll.total >= (roll.options.target ?? 0);
-            const activity = data.subject;
-            activity.actor.hits ??= {};
-            activity.actor.hits[activity.relativeID] = hit;
+            if (activity.actor) {
+                activity.actor.hits ??= {};
+                activity.actor.hits[activity.relativeID] = hit;
+            }
             if(activity?.description?.chatFlavor?.includes("[noaa]")) return;
             const playOnDamage = game.settings.get('autoanimations', 'playonDamageCore');
             if (Object.keys(CONFIG.DND5E.areaTargetTypes).includes(activity?.target?.template?.type) || (activity?.damage?.parts?.length && activity?.type != "heal" && playOnDamage)) { return; }
             const item = activity?.item;
+            if (!item) return;
             criticalCheck(roll, item);
             const ammoItem = item?.parent?.items?.get(data?.ammoUpdate?.id) ?? null;
             const overrideNames = activity?.name && !["heal", "summon"].includes(activity?.name?.trim()) ? [activity.name] : [];
             attackV2(await getRequiredData({item: item, actor: item.parent, activity, roll: item, rollAttackHook: {item, roll}, spellLevel: roll?.data?.item?.level ?? void 0, ammoItem, overrideNames, hit}));
         });
         Hooks.on("dnd5e.rollDamageV2", async (rolls, data) => {
-            const roll = rolls[0];
-            const activity = data.subject;
-            const hit = !!(activity.actor.hits?.[activity.relativeID] ?? true);
-            if(activity.actor.hits) delete activity.actor.hits[activity.relativeID];
+            const roll = rolls?.[0];
+            const activity = data?.subject;
+            if (!roll || !activity) return;
+            const hit = !!(activity.actor?.hits?.[activity.relativeID] ?? true);
+            if (activity.actor?.hits) delete activity.actor.hits[activity.relativeID];
             if(activity?.description?.chatFlavor?.includes("[noaa]")) return;
             const playOnDamage = game.settings.get('autoanimations', 'playonDamageCore');
             if (Object.keys(CONFIG.DND5E.areaTargetTypes).includes(activity?.target?.template?.type) || (activity?.type == "attack" && !playOnDamage)) { return; }
             const item = activity?.item;
+            if (!item) return;
             criticalCheck(roll, item);
             const overrideNames = activity?.name && !["heal", "summon"].includes(activity?.name?.trim()) ? [activity.name] : [];
             damageV2(await getRequiredData({hit: hit, item, actor: item.parent, activity, roll: item, rollDamageHook: {item, roll}, spellLevel: roll?.data?.item?.level ?? void 0, overrideNames, }));
@@ -45,6 +51,7 @@ export function systemHooks() {
             const config = usageConfig;
             const options = results;
             const item = activity?.item;
+            if (!item) return;
             const overrideNames = activity?.name && !["heal", "summon"].includes(activity?.name?.trim()) ? [activity.name] : [];
             useItem(await getRequiredData({item, actor: item.parent, activity, roll: item, useItemHook: {item, config, options}, spellLevel: options?.flags?.dnd5e?.use?.spellLevel || void 0, overrideNames}));
         });
@@ -68,29 +75,35 @@ export function systemHooks() {
     } else { // DnD5e 5.x
 
         Hooks.on("dnd5e.rollAttackV2", async (rolls, data) => {
-            const roll = rolls[0];
+            const roll = rolls?.[0];
+            const activity = data?.subject;
+            if (!roll || !activity) return;
             const hit = roll.total >= (roll.options.target ?? 0);
-            const activity = data.subject;
-            activity.actor.hits ??= {};
-            activity.actor.hits[activity.relativeID] = hit;
+            if (activity.actor) {
+                activity.actor.hits ??= {};
+                activity.actor.hits[activity.relativeID] = hit;
+            }
             if(activity?.description?.chatFlavor?.includes("[noaa]")) return;
             const playOnDamage = game.settings.get('autoanimations', 'playonDamageCore');
             if (Object.keys(CONFIG.DND5E.areaTargetTypes).includes(activity?.target?.template?.type) || (activity?.damage?.parts?.length && activity?.type != "heal" && playOnDamage)) { return; }
             const item = activity?.item;
+            if (!item) return;
             criticalCheck(roll, item);
             const ammoItem = item?.parent?.items?.get(data?.ammoUpdate?.id) ?? null;
             const overrideNames = activity?.name && !["heal", "summon"].includes(activity?.name?.trim()) ? [activity.name] : [];
             attackV2(await getRequiredData({item: item, actor: item.parent, activity, roll: item, rollAttackHook: {item, roll}, spellLevel: roll?.data?.item?.level ?? void 0, ammoItem, overrideNames, hit}));
         });
         Hooks.on("dnd5e.rollDamageV2", async (rolls, data) => {
-            const roll = rolls[0];
-            const activity = data.subject;
-            const hit = !!(activity.actor.hits?.[activity.relativeID] ?? true);
-            if(activity.actor.hits) delete activity.actor.hits[activity.relativeID];
+            const roll = rolls?.[0];
+            const activity = data?.subject;
+            if (!roll || !activity) return;
+            const hit = !!(activity.actor?.hits?.[activity.relativeID] ?? true);
+            if (activity.actor?.hits) delete activity.actor.hits[activity.relativeID];
             if(activity?.description?.chatFlavor?.includes("[noaa]")) return;
             const playOnDamage = game.settings.get('autoanimations', 'playonDamageCore');
             if (Object.keys(CONFIG.DND5E.areaTargetTypes).includes(activity?.target?.template?.type) || (activity?.type == "attack" && !playOnDamage)) { return; }
             const item = activity?.item;
+            if (!item) return;
             criticalCheck(roll, item);
             const overrideNames = activity?.name && !["heal", "summon"].includes(activity?.name?.trim()) ? [activity.name] : [];
             damageV2(await getRequiredData({hit: hit, item, actor: item.parent, activity, roll: item, rollDamageHook: {item, roll}, spellLevel: roll?.data?.item?.level ?? void 0, overrideNames, }));
@@ -101,6 +114,7 @@ export function systemHooks() {
             const config = usageConfig;
             const options = results;
             const item = activity?.item;
+            if (!item) return;
             const overrideNames = activity?.name && !["heal", "summon"].includes(activity?.name?.trim()) ? [activity.name] : [];
             useItem(await getRequiredData({item, actor: item.parent, activity, roll: item, useItemHook: {item, config, options}, spellLevel: options?.flags?.dnd5e?.use?.spellLevel || void 0, overrideNames}));
         });
@@ -128,6 +142,7 @@ export function systemHooks() {
         const targets = tokens?.map(t => t.object ?? t).filter(Boolean);
         if (!targets?.length) return;
         const item = activity?.item;
+        if (!item) return;
         const overrideNames = activity?.name && !["heal", "summon"].includes(activity?.name?.trim()) ? [activity.name] : [];
         summon(await getRequiredData({item, actor: item.parent, activity, roll: item, targets, hit: true, overrideNames}));
     });
