@@ -17,7 +17,7 @@ import AAHandler from "../system-handlers/workflow-data.js";
 /**
  * CONSTANTS
  */
-const VALID_MESSAGE_TYPES = ["adversaryRoll", "dualityRoll"];
+const VALID_MESSAGE_TYPES = ["abilityUse", "adversaryRoll", "dualityRoll"];
 
 /**
  * Registers system hooks.
@@ -37,14 +37,14 @@ async function handleChatMessageCreation(msg, _options, _userId) {
    if (!msg.isAuthor || !VALID_MESSAGE_TYPES.includes(msg.type)) return;
 
    const workflowData = msg.system ?? msg.flags?.daggerheart;
-   if (!workflowData?.source?.item) return;
+   if (!workflowData?.source?.actor || (!workflowData.source.item && !workflowData.source.action)) return;
 
    // Pull the item or action. If there is an action but no item, this is likely a basic attack
    // Action names often don't have the context, so we prioritize the item unless it doesn't exist
    const { item: itemId, actor: actorUuid } = workflowData.source;
    const action = workflowData.action;
    const actor = await fromUuid(actorUuid);
-   const item = actor?.items.get(itemId);
+   const item = itemId ? actor?.items.get(itemId) : null;
    if (!actor) {
       return console.warn(`Daggerheart Workflow: Could not find Actor (${actorUuid}) for ChatMessage.`, { msg });
    } else if (!item && !action) {
@@ -58,13 +58,16 @@ async function handleChatMessageCreation(msg, _options, _userId) {
 
    let aaItem = item ? { ...item } : { name: action.name };
 
-   if (item?.system.actionsList.size > 1) {
+   if (item?.system?.actionsList?.size > 1 && action?.name) {
       aaItem.name = item.name + ": " + action.name;
    }
+
+   const token = canvas.tokens?.get(msg.speaker?.token) ?? actor.token?.object ?? actor.getActiveTokens()[0];
 
    const compiledData = await getRequiredData({
       item: aaItem,
       actor,
+      token,
       targets: Array.from(game.user.targets),
    });
    const handler = await AAHandler.make(compiledData);
