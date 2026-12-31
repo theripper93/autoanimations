@@ -66,14 +66,15 @@ export function systemHooks() {
         runWarhammer(compiledData)
     });
     Hooks.on("wfrp4e:rollTest", async (data, info) => {
-        if (game.user.id !== info.user) { return }
-        if (data.result.outcome != "success" && game.settings.get('autoanimations', 'castOnlyOnSuccess')) { return }
-        if (!data.skill) { return }
+        if (info && game.user.id !== info.user) { return }
+        const item = getRollItem(data, info);
+        if (!item) { return }
+        const speaker = info?.speaker ?? data.context?.speaker;
         let compiledData = await getRequiredData({
-            item: data.skill,
+            item,
             targets: compileTargets(data.context?.targets),
-            tokenId: info.speaker?.token,
-            actorId: info.speaker?.actor,
+            tokenId: speaker?.token,
+            actorId: speaker?.actor,
             workflow: data
         })
         runWarhammer(compiledData)
@@ -116,6 +117,26 @@ export function systemHooks() {
     });
 
     Hooks.on("AutomatedAnimations-WorkflowStart", onWorkflowStart);
+}
+
+function getRollItem(data, info) {
+    const onlyOnSuccess = game.settings.get("autoanimations", "castOnlyOnSuccess");
+    const success = data.result.outcome === "success";
+    if (info) return !onlyOnSuccess || success ? data.skill : null;
+    if (!game.wfrp5e?.tests) return;
+
+    switch (data.context?.rollClass) {
+        case "WeaponTest5e":
+        case "TraitTest5e":
+            return data.item;
+        case "CastTest5e":
+            return !onlyOnSuccess || data.result.castSuccess ? data.item : null;
+        case "PrayerTest5e":
+            return !onlyOnSuccess || success ? data.item : null;
+        case "SkillTest5e":
+        case "ChannellingTest5e":
+            return data.context.skill && (!onlyOnSuccess || success) ? data.skill : null;
+    }
 }
 
 function onWorkflowStart(clonedData, animationData) {
